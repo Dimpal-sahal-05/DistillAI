@@ -1,0 +1,8 @@
+.vscode/
+__pycache__/
+
+saved_summary_model/
+saved_summary_model/*.safetensors
+saved_summary_model/*.bin
+saved_summary_model/*.pt
+saved_summary_model/*.pth

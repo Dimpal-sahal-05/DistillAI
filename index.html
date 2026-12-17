@@ -1,0 +1,183 @@
+
+Index
+ · HTML
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DistillAI — AI Text Summarizer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <div id="vanta-bg"></div>
+ 
+    <div class="container">
+        <span class="badge">AI • TRANSFORMER ENGINE</span>
+        <h1>DistillAI</h1>
+        <h3>Using HuggingFace Transformer</h3>
+        <p>Write or Paste your content below for quick summarization.</p>
+ 
+        <form id="summarization-form">
+            <div class="input-dock">
+                <textarea id="dialogue-input" placeholder="Enter your content here ..." required></textarea>
+                <div class="input-dock-footer">
+                    <span class="char-count" id="char-count">0 characters</span>
+                    <div class="btn-group">
+                        <button type="button" id="sample-btn" class="btn-secondary">Sample</button>
+                        <button type="button" id="clear-btn" class="btn-secondary">Clear</button>
+                        <button type="submit" id="submit-btn">Summarize</button>
+                    </div>
+                </div>
+            </div>
+        </form>
+ 
+        <div class="summary-output">
+            <div class="summary-header">
+                <h3 id="summary-heading">Content Summary</h3>
+                <button type="button" id="copy-btn" class="btn-copy">Copy</button>
+            </div>
+            <p id="summary-text"></p>
+        </div>
+    </div>
+ 
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.net.min.js"></script>
+    <script>
+        // Background animation (agar CDN load na ho to baaki app phir bhi chalega)
+        try {
+            VANTA.NET({
+                el: "#vanta-bg",
+                mouseControls: true,
+                touchControls: true,
+                gyroControls: false,
+                minHeight: 200.00,
+                minWidth: 200.00,
+                scale: 1.00,
+                scaleMobile: 1.00,
+                color: 0xfbbf24,
+                backgroundColor: 0x07060b,
+                points: 13.00,
+                maxDistance: 22.00,
+                spacing: 17.00
+            });
+        } catch (err) {
+            console.warn("Vanta background failed to load:", err);
+        }
+    </script>
+ 
+    <script>
+        // ---------- 3D card tilt ----------
+        const card = document.querySelector(".container");
+        let targetTiltX = 0, targetTiltY = 0;
+        let currentTiltX = 0, currentTiltY = 0;
+ 
+        document.addEventListener("mousemove", (e) => {
+            if (window.innerWidth <= 768) return;
+            const rect = card.getBoundingClientRect();
+            const nx = (e.clientX - rect.left) / rect.width - 0.5;
+            const ny = (e.clientY - rect.top) / rect.height - 0.5;
+            targetTiltY = Math.max(-5, Math.min(5, nx * 7));
+            targetTiltX = Math.max(-5, Math.min(5, -ny * 7));
+        });
+ 
+        document.addEventListener("mouseleave", () => {
+            targetTiltX = 0;
+            targetTiltY = 0;
+        });
+ 
+        function animateCardTilt() {
+            const ease = 0.08;
+            currentTiltX += (targetTiltX - currentTiltX) * ease;
+            currentTiltY += (targetTiltY - currentTiltY) * ease;
+            card.style.transform =
+                `perspective(1200px) rotateX(${currentTiltX.toFixed(2)}deg) rotateY(${currentTiltY.toFixed(2)}deg)`;
+            requestAnimationFrame(animateCardTilt);
+        }
+        requestAnimationFrame(animateCardTilt);
+ 
+        // ---------- Elements (sirf ek baar declare) ----------
+        const form = document.getElementById("summarization-form");
+        const dialogueInput = document.getElementById("dialogue-input");
+        const charCount = document.getElementById("char-count");
+        const sampleBtn = document.getElementById("sample-btn");
+        const clearBtn = document.getElementById("clear-btn");
+        const copyBtn = document.getElementById("copy-btn");
+        const submitButton = document.getElementById("submit-btn");
+        const summaryText = document.getElementById("summary-text");
+ 
+        // Agar page FastAPI (port 8000) se nahi khula (Live Server / file://),
+        // to API ko seedha FastAPI server par bhejo.
+        const API_BASE = window.location.port === "8000" ? "" : "http://127.0.0.1:8000";
+ 
+        function updateCharCount() {
+            const len = dialogueInput.value.length;
+            charCount.textContent = `${len} ${len === 1 ? "character" : "characters"}`;
+        }
+ 
+        dialogueInput.addEventListener("input", updateCharCount);
+ 
+        sampleBtn.addEventListener("click", () => {
+            dialogueInput.value =
+                "Alex: Have you tried the new AI coding assistant?\n" +
+                "Sam: Yes, I used it yesterday while working on my Python project.\n" +
+                "Alex: Did it help?\n" +
+                "Sam: It generated boilerplate code and suggested fixes for some bugs.\n" +
+                "Alex: I agree. Understanding core concepts is still essential.";
+            updateCharCount();
+        });
+ 
+        clearBtn.addEventListener("click", () => {
+            dialogueInput.value = "";
+            summaryText.innerText = "";
+            updateCharCount();
+        });
+ 
+        copyBtn.addEventListener("click", async () => {
+            const text = summaryText.innerText.trim();
+            if (!text || text === "Processing..." || text.startsWith("Error:")) return;
+            try {
+                await navigator.clipboard.writeText(text);
+                copyBtn.textContent = "Copied!";
+            } catch {
+                copyBtn.textContent = "Failed";
+            }
+            setTimeout(() => { copyBtn.textContent = "Copy"; }, 1500);
+        });
+ 
+        // ---------- Summarize (ek hi handler) ----------
+        form.addEventListener("submit", async (e) => {
+            e.preventDefault();
+ 
+            const dialogue = dialogueInput.value.trim();
+            if (!dialogue) return;
+ 
+            summaryText.innerText = "Processing...";
+            submitButton.disabled = true;
+ 
+            try {
+                const response = await fetch(`${API_BASE}/summarize/`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ dialogue }),
+                });
+ 
+                if (!response.ok) {
+                    throw new Error(`Server error: ${response.status}`);
+                }
+ 
+                const data = await response.json();
+                summaryText.innerText = data.summary || "No summary returned.";
+            } catch (err) {
+                summaryText.innerText = `Error: ${err.message}`;
+            } finally {
+                submitButton.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>
+ 
